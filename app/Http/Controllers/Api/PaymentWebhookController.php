@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
+use App\Http\Requests\Api\PaymentWebhookRequest;
 
 use App\Models\WebhookEvent;
 use App\Models\Order;
@@ -14,7 +15,7 @@ use Illuminate\Support\Facades\Cache;
 
 class PaymentWebhookController extends Controller
 {
-    public function handle(Request $request)
+    public function handle(PaymentWebhookRequest $request)
     {
         $idempotencyKey = $request->header('Idempotency-Key');
 
@@ -38,12 +39,8 @@ class PaymentWebhookController extends Controller
 
         try {
             $payload = $request->all();
-            $orderId = $payload['order_id'] ?? null;
+            $orderId = $payload['order_id'];
             $paymentStatus = $payload['status'] ?? 'failed';
-
-            if (!$orderId) {
-                throw new \Exception('Order ID missing in payload');
-            }
 
             // Handle race condition: webhook might arrive before order is fully created
             // Poll for order with exponential backoff

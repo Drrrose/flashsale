@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
+use App\Http\Requests\Api\StoreHoldRequest;
+use App\Http\Requests\Api\StoreOrderRequest;
 use Illuminate\Support\Facades\DB;
 use App\Models\Hold;
 use App\Models\Product;
@@ -26,13 +28,8 @@ class FlashSaleController extends Controller
         return response()->json(['stock' => $stock]);
     }
 
-    public function store(Request $request)
+    public function store(StoreHoldRequest $request)
     {
-        $request->validate([
-            'product_id' => 'required|exists:products,id',
-            'qty' => 'required|integer|min:1',
-        ]);
-
         $productId = $request->product_id;
         $qty = $request->qty;
 
@@ -78,12 +75,8 @@ class FlashSaleController extends Controller
         }
     }
 
-    public function storeOrder(Request $request)
+    public function storeOrder(StoreOrderRequest $request)
     {
-        $request->validate([
-            'hold_id' => 'required|exists:holds,id',
-        ]);
-
         $holdId = $request->hold_id;
 
         try {
