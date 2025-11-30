@@ -1,0 +1,527 @@
+{
+	"info": {
+		"_postman_id": "flash-sale-api-2024",
+		"name": "Flash Sale API",
+		"description": "High-concurrency flash sale API with inventory management, holds, and idempotent webhooks",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+	},
+	"item": [
+		{
+			"name": "1. Get Product Details",
+			"request": {
+				"method": "GET",
+				"header": [],
+				"url": {
+					"raw": "{{base_url}}/api/products/1",
+					"host": [
+						"{{base_url}}"
+					],
+					"path": [
+						"api",
+						"products",
+						"1"
+					]
+				},
+				"description": "Retrieves the current stock level for a product. The stock count is cached for performance but invalidated on every stock change."
+			},
+			"response": [
+				{
+					"name": "Success",
+					"originalRequest": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/products/1",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"products",
+								"1"
+							]
+						}
+					},
+					"status": "OK",
+					"code": 200,
+					"_postman_previewlanguage": "json",
+					"header": [
+						{
+							"key": "Content-Type",
+							"value": "application/json"
+						}
+					],
+					"cookie": [],
+					"body": "{\n    \"stock\": 100\n}"
+				}
+			]
+		},
+		{
+			"name": "2. Create Hold",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"if (pm.response.code === 201) {",
+							"    var jsonData = pm.response.json();",
+							"    pm.environment.set(\"hold_id\", jsonData.hold_id);",
+							"    pm.environment.set(\"hold_token\", jsonData.token);",
+							"    console.log(\"Hold created: \" + jsonData.hold_id);",
+							"}"
+						],
+						"type": "text/javascript"
+					}
+				}
+			],
+			"request": {
+				"method": "POST",
+				"header": [
+					{
+						"key": "Content-Type",
+						"value": "application/json"
+					}
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n    \"product_id\": 1,\n    \"qty\": 2\n}"
+				},
+				"url": {
+					"raw": "{{base_url}}/api/holds",
+					"host": [
+						"{{base_url}}"
+					],
+					"path": [
+						"api",
+						"holds"
+					]
+				},
+				"description": "Creates a 2-minute hold on inventory. This reserves the stock atomically and returns a hold_id that can be used to create an order."
+			},
+			"response": [
+				{
+					"name": "Success - Hold Created",
+					"originalRequest": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"product_id\": 1,\n    \"qty\": 2\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/api/holds",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"holds"
+							]
+						}
+					},
+					"status": "Created",
+					"code": 201,
+					"_postman_previewlanguage": "json",
+					"header": [
+						{
+							"key": "Content-Type",
+							"value": "application/json"
+						}
+					],
+					"cookie": [],
+					"body": "{\n    \"hold_id\": \"9d3e8f2a-4b1c-4d5e-8f9a-1b2c3d4e5f6a\",\n    \"expires_at\": \"2024-01-01T12:02:00.000000Z\",\n    \"token\": \"abc123xyz789\"\n}"
+				},
+				{
+					"name": "Sold Out",
+					"originalRequest": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"product_id\": 1,\n    \"qty\": 200\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/api/holds",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"holds"
+							]
+						}
+					},
+					"status": "Conflict",
+					"code": 409,
+					"_postman_previewlanguage": "json",
+					"header": [
+						{
+							"key": "Content-Type",
+							"value": "application/json"
+						}
+					],
+					"cookie": [],
+					"body": "{\n    \"message\": \"Sold Out\"\n}"
+				}
+			]
+		},
+		{
+			"name": "3. Create Order from Hold",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"if (pm.response.code === 201) {",
+							"    var jsonData = pm.response.json();",
+							"    pm.environment.set(\"order_id\", jsonData.order_id);",
+							"    console.log(\"Order created: \" + jsonData.order_id);",
+							"}"
+						],
+						"type": "text/javascript"
+					}
+				}
+			],
+			"request": {
+				"method": "POST",
+				"header": [
+					{
+						"key": "Content-Type",
+						"value": "application/json"
+					}
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n    \"hold_id\": \"{{hold_id}}\"\n}"
+				},
+				"url": {
+					"raw": "{{base_url}}/api/orders",
+					"host": [
+						"{{base_url}}"
+					],
+					"path": [
+						"api",
+						"orders"
+					]
+				},
+				"description": "Converts a valid hold into a pending order. The hold must be active and not expired."
+			},
+			"response": [
+				{
+					"name": "Success - Order Created",
+					"originalRequest": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"hold_id\": \"9d3e8f2a-4b1c-4d5e-8f9a-1b2c3d4e5f6a\"\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/api/orders",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"orders"
+							]
+						}
+					},
+					"status": "Created",
+					"code": 201,
+					"_postman_previewlanguage": "json",
+					"header": [
+						{
+							"key": "Content-Type",
+							"value": "application/json"
+						}
+					],
+					"cookie": [],
+					"body": "{\n    \"order_id\": 1,\n    \"status\": \"pending_payment\"\n}"
+				},
+				{
+					"name": "Hold Expired",
+					"originalRequest": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"hold_id\": \"expired-hold-id\"\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/api/orders",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"orders"
+							]
+						}
+					},
+					"status": "Bad Request",
+					"code": 400,
+					"_postman_previewlanguage": "json",
+					"header": [
+						{
+							"key": "Content-Type",
+							"value": "application/json"
+						}
+					],
+					"cookie": [],
+					"body": "{\n    \"message\": \"Hold expired\"\n}"
+				}
+			]
+		},
+		{
+			"name": "4. Payment Webhook (Success)",
+			"request": {
+				"method": "POST",
+				"header": [
+					{
+						"key": "Content-Type",
+						"value": "application/json"
+					},
+					{
+						"key": "Idempotency-Key",
+						"value": "{{$guid}}",
+						"description": "Unique key for idempotency"
+					}
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n    \"order_id\": {{order_id}},\n    \"status\": \"success\"\n}"
+				},
+				"url": {
+					"raw": "{{base_url}}/api/payments/webhook",
+					"host": [
+						"{{base_url}}"
+					],
+					"path": [
+						"api",
+						"payments",
+						"webhook"
+					]
+				},
+				"description": "Processes payment webhook idempotently. Duplicate requests with the same Idempotency-Key return the same response without re-processing."
+			},
+			"response": [
+				{
+					"name": "Success",
+					"originalRequest": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							},
+							{
+								"key": "Idempotency-Key",
+								"value": "webhook-123"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"order_id\": 1,\n    \"status\": \"success\"\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/api/payments/webhook",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"payments",
+								"webhook"
+							]
+						}
+					},
+					"status": "OK",
+					"code": 200,
+					"_postman_previewlanguage": "json",
+					"header": [
+						{
+							"key": "Content-Type",
+							"value": "application/json"
+						}
+					],
+					"cookie": [],
+					"body": "{\n    \"message\": \"Processed\"\n}"
+				}
+			]
+		},
+		{
+			"name": "5. Payment Webhook (Failed - Releases Stock)",
+			"request": {
+				"method": "POST",
+				"header": [
+					{
+						"key": "Content-Type",
+						"value": "application/json"
+					},
+					{
+						"key": "Idempotency-Key",
+						"value": "{{$guid}}",
+						"description": "Unique key for idempotency"
+					}
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n    \"order_id\": {{order_id}},\n    \"status\": \"failed\"\n}"
+				},
+				"url": {
+					"raw": "{{base_url}}/api/payments/webhook",
+					"host": [
+						"{{base_url}}"
+					],
+					"path": [
+						"api",
+						"payments",
+						"webhook"
+					]
+				},
+				"description": "Simulates a failed payment. This cancels the order and releases the stock back to inventory."
+			},
+			"response": [
+				{
+					"name": "Success - Stock Released",
+					"originalRequest": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							},
+							{
+								"key": "Idempotency-Key",
+								"value": "webhook-failed-456"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"order_id\": 2,\n    \"status\": \"failed\"\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/api/payments/webhook",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"payments",
+								"webhook"
+							]
+						}
+					},
+					"status": "OK",
+					"code": 200,
+					"_postman_previewlanguage": "json",
+					"header": [
+						{
+							"key": "Content-Type",
+							"value": "application/json"
+						}
+					],
+					"cookie": [],
+					"body": "{\n    \"message\": \"Processed\"\n}"
+				}
+			]
+		},
+		{
+			"name": "6. Test Idempotency (Same Key)",
+			"request": {
+				"method": "POST",
+				"header": [
+					{
+						"key": "Content-Type",
+						"value": "application/json"
+					},
+					{
+						"key": "Idempotency-Key",
+						"value": "test-duplicate-key-12345",
+						"description": "Use the same key to test idempotency"
+					}
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n    \"order_id\": {{order_id}},\n    \"status\": \"success\"\n}"
+				},
+				"url": {
+					"raw": "{{base_url}}/api/payments/webhook",
+					"host": [
+						"{{base_url}}"
+					],
+					"path": [
+						"api",
+						"payments",
+						"webhook"
+					]
+				},
+				"description": "Send this request multiple times to test idempotency. The same Idempotency-Key should return the same response each time."
+			},
+			"response": []
+		}
+	],
+	"event": [
+		{
+			"listen": "prerequest",
+			"script": {
+				"type": "text/javascript",
+				"exec": [
+					""
+				]
+			}
+		},
+		{
+			"listen": "test",
+			"script": {
+				"type": "text/javascript",
+				"exec": [
+					""
+				]
+			}
+		}
+	],
+	"variable": [
+		{
+			"key": "base_url",
+			"value": "http://localhost:8000",
+			"type": "string"
+		},
+		{
+			"key": "hold_id",
+			"value": "",
+			"type": "string"
+		},
+		{
+			"key": "order_id",
+			"value": "",
+			"type": "string"
+		},
+		{
+			"key": "hold_token",
+			"value": "",
+			"type": "string"
+		}
+	]
+}
