@@ -9,6 +9,8 @@ use App\Enums\HoldStatus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Cache;
 
+use App\Models\Product;
+
 class ExpireHolds extends Command
 {
     /**
@@ -45,7 +47,7 @@ class ExpireHolds extends Command
                             $hold->status = HoldStatus::Expired;
                             $hold->save();
 
-                            DB::update("UPDATE products SET stock = stock + ? WHERE id = ?", [$hold->qty, $hold->product_id]);
+                            Product::where('id', $hold->product_id)->increment('stock', $hold->qty);
                             Cache::forget("product_stock_{$hold->product_id}");
                             
                             $this->info("Expired hold {$hold->id}");

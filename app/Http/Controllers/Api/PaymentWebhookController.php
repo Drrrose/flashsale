@@ -10,6 +10,7 @@ use App\Models\WebhookEvent;
 use App\Models\Order;
 use App\Enums\OrderStatus;
 use App\Models\Hold;
+use App\Models\Product;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Cache;
 
@@ -75,7 +76,7 @@ class PaymentWebhookController extends Controller
                     if ($order->hold_id) {
                          $hold = Hold::find($order->hold_id);
                          if ($hold) {
-                             DB::update("UPDATE products SET stock = stock + ? WHERE id = ?", [$hold->qty, $hold->product_id]);
+                             Product::where('id', $hold->product_id)->increment('stock', $hold->qty);
                              Cache::forget("product_stock_{$hold->product_id}");
                          }
                     }

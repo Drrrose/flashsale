@@ -35,9 +35,11 @@ class FlashSaleController extends Controller
 
         try {
             return DB::transaction(function () use ($productId, $qty) {
-                // Lock for update or raw update
-                // Using raw update for efficiency and atomicity
-                $affected = DB::update("UPDATE products SET stock = stock - ? WHERE id = ? AND stock >= ?", [$qty, $productId, $qty]);
+                // Use Eloquent's decrement for atomic update
+                // This generates: UPDATE products SET stock = stock - ?, updated_at = ? WHERE id = ? AND stock >= ?
+                $affected = Product::where('id', $productId)
+                    ->where('stock', '>=', $qty)
+                    ->decrement('stock', $qty);
 
                 if ($affected === 0) {
                     \Illuminate\Support\Facades\Log::info("Stock contention or sold out for product {$productId}");
