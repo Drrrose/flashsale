@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use Illuminate\Console\Command;
 
 use App\Models\Hold;
+use App\Enums\HoldStatus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Cache;
 
@@ -29,7 +30,7 @@ class ExpireHolds extends Command
      */
     public function handle()
     {
-        Hold::where('status', 'active')
+        Hold::where('status', HoldStatus::Active)
             ->where('expires_at', '<', now())
             ->chunk(100, function ($holds) {
                 foreach ($holds as $hold) {
@@ -37,11 +38,11 @@ class ExpireHolds extends Command
                         DB::transaction(function () use ($hold) {
                             // Re-check status inside transaction with lock
                             $hold = Hold::where('id', $hold->id)->lockForUpdate()->first();
-                            if ($hold->status !== 'active') {
+                            if ($hold->status !== HoldStatus::Active) {
                                 return;
                             }
 
-                            $hold->status = 'expired';
+                            $hold->status = HoldStatus::Expired;
                             $hold->save();
 
                             DB::update("UPDATE products SET stock = stock + ? WHERE id = ?", [$hold->qty, $hold->product_id]);

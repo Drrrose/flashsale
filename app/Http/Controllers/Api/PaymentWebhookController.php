@@ -7,6 +7,7 @@ use Illuminate\Http\Request;
 
 use App\Models\WebhookEvent;
 use App\Models\Order;
+use App\Enums\OrderStatus;
 use App\Models\Hold;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Cache;
@@ -63,15 +64,15 @@ class PaymentWebhookController extends Controller
                     return; // Order was deleted between polling and transaction
                 }
 
-                if ($order->status === 'paid' || $order->status === 'cancelled') {
+                if ($order->status === OrderStatus::Paid || $order->status === OrderStatus::Cancelled) {
                     return; // Already processed, skip
                 }
 
                 if ($paymentStatus === 'success') {
-                    $order->status = 'paid';
+                    $order->status = OrderStatus::Paid;
                     $order->save();
                 } else {
-                    $order->status = 'cancelled';
+                    $order->status = OrderStatus::Cancelled;
                     $order->save();
 
                     if ($order->hold_id) {

@@ -16,5 +16,6 @@ class Hold extends Model
 
     protected $casts = [
         'expires_at' => 'datetime',
+        'status' => \App\Enums\HoldStatus::class,
     ];
 }

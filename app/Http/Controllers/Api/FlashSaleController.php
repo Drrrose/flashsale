@@ -8,6 +8,8 @@ use Illuminate\Support\Facades\DB;
 use App\Models\Hold;
 use App\Models\Product;
 use App\Models\Order;
+use App\Enums\HoldStatus;
+use App\Enums\OrderStatus;
 
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
@@ -51,7 +53,7 @@ class FlashSaleController extends Controller
                     'qty' => $qty,
                     'expires_at' => now()->addMinutes(2),
                     'token' => Str::random(32),
-                    'status' => 'active',
+                    'status' => HoldStatus::Active,
                 ]);
 
                 // Invalidate cache
@@ -92,7 +94,7 @@ class FlashSaleController extends Controller
                     return response()->json(['message' => 'Hold not found'], 404);
                 }
 
-                if ($hold->status !== 'active') {
+                if ($hold->status !== HoldStatus::Active) {
                     return response()->json(['message' => 'Hold is not active'], 400);
                 }
 
@@ -100,7 +102,7 @@ class FlashSaleController extends Controller
                     return response()->json(['message' => 'Hold expired'], 400);
                 }
 
-                $hold->status = 'converted_to_order';
+                $hold->status = HoldStatus::ConvertedToOrder;
                 $hold->save();
 
                 $product = Product::find($hold->product_id);
@@ -108,7 +110,7 @@ class FlashSaleController extends Controller
 
                 $order = Order::create([
                     'hold_id' => $hold->id,
-                    'status' => 'pending_payment',
+                    'status' => OrderStatus::PendingPayment,
                     'total_amount' => $totalAmount,
                 ]);
 

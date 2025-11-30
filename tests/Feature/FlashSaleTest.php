@@ -8,6 +8,8 @@ use Tests\TestCase;
 
 use App\Models\Product;
 use App\Models\Hold;
+use App\Enums\HoldStatus;
+use App\Enums\OrderStatus;
 use App\Models\Order;
 use App\Models\WebhookEvent;
 use Illuminate\Support\Str;
@@ -52,7 +54,7 @@ class FlashSaleTest extends TestCase
             'qty' => 5,
             'expires_at' => now()->subMinutes(1),
             'token' => Str::random(32),
-            'status' => 'active',
+            'status' => HoldStatus::Active,
         ]);
 
         $product->stock = 5;
@@ -62,13 +64,13 @@ class FlashSaleTest extends TestCase
              ->assertExitCode(0);
 
         $this->assertEquals(10, $product->fresh()->stock);
-        $this->assertEquals('expired', $hold->fresh()->status);
+        $this->assertEquals(HoldStatus::Expired, $hold->fresh()->status);
     }
 
     public function test_idempotency()
     {
         $order = Order::create([
-            'status' => 'pending_payment',
+            'status' => OrderStatus::PendingPayment,
             'total_amount' => 100,
         ]);
 
@@ -81,7 +83,7 @@ class FlashSaleTest extends TestCase
 
         $response1 = $this->postJson('/api/payments/webhook', $payload, $headers);
         $response1->assertStatus(200);
-        $this->assertEquals('paid', $order->fresh()->status);
+        $this->assertEquals(OrderStatus::Paid, $order->fresh()->status);
 
         $response2 = $this->postJson('/api/payments/webhook', $payload, $headers);
         $response2->assertStatus(200);
@@ -98,7 +100,7 @@ class FlashSaleTest extends TestCase
             'qty' => 2,
             'expires_at' => now()->addMinutes(2),
             'token' => Str::random(32),
-            'status' => 'active',
+            'status' => HoldStatus::Active,
         ]);
 
         // Start a transaction to simulate order creation in progress
@@ -106,7 +108,7 @@ class FlashSaleTest extends TestCase
         DB::transaction(function () use ($hold, &$orderId) {
             $order = Order::create([
                 'hold_id' => $hold->id,
-                'status' => 'pending_payment',
+                'status' => OrderStatus::PendingPayment,
                 'total_amount' => 100,
             ]);
             $orderId = $order->id;
@@ -131,6 +133,6 @@ class FlashSaleTest extends TestCase
         
         // Verify order was updated correctly
         $order = Order::find($orderId);
-        $this->assertEquals('paid', $order->status);
+        $this->assertEquals(OrderStatus::Paid, $order->status);
     }
 }
