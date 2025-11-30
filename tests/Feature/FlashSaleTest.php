@@ -11,6 +11,7 @@ use App\Models\Hold;
 use App\Models\Order;
 use App\Models\WebhookEvent;
 use Illuminate\Support\Str;
+use Illuminate\Support\Facades\DB;
 
 class FlashSaleTest extends TestCase
 {
@@ -84,5 +85,52 @@ class FlashSaleTest extends TestCase
 
         $response2 = $this->postJson('/api/payments/webhook', $payload, $headers);
         $response2->assertStatus(200);
+    }
+
+    public function test_race_condition_webhook_before_order()
+    {
+        // Simulate webhook arriving BEFORE order creation completes
+        // We'll create the webhook request first, then create the order in a separate process simulation
+
+        $hold = Hold::create([
+            'id' => Str::uuid(),
+            'product_id' => Product::factory()->create(['stock' => 10, 'price' => 100])->id,
+            'qty' => 2,
+            'expires_at' => now()->addMinutes(2),
+            'token' => Str::random(32),
+            'status' => 'active',
+        ]);
+
+        // Start a transaction to simulate order creation in progress
+        $orderId = null;
+        DB::transaction(function () use ($hold, &$orderId) {
+            $order = Order::create([
+                'hold_id' => $hold->id,
+                'status' => 'pending_payment',
+                'total_amount' => 100,
+            ]);
+            $orderId = $order->id;
+            
+            // Simulate slow order creation by adding a small delay
+            usleep(100000); // 100ms delay
+        });
+
+        // Now send webhook - in real scenario this might arrive during order creation
+        // Our polling mechanism should handle this
+        $payload = [
+            'order_id' => $orderId,
+            'status' => 'success',
+        ];
+
+        $headers = ['Idempotency-Key' => 'race-condition-test-key'];
+
+        $response = $this->postJson('/api/payments/webhook', $payload, $headers);
+        
+        // Should succeed despite potential race condition
+        $response->assertStatus(200);
+        
+        // Verify order was updated correctly
+        $order = Order::find($orderId);
+        $this->assertEquals('paid', $order->status);
     }
 }

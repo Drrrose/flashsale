@@ -44,15 +44,27 @@ class PaymentWebhookController extends Controller
                 throw new \Exception('Order ID missing in payload');
             }
 
-            DB::transaction(function () use ($orderId, $paymentStatus) {
-                $order = Order::lockForUpdate()->find($orderId);
+            // Handle race condition: webhook might arrive before order is fully created
+            // Poll for order with exponential backoff
+            $order = $this->waitForOrder($orderId);
+
+            if (!$order) {
+                // Order doesn't exist after retries - this is likely an invalid webhook
+                \Illuminate\Support\Facades\Log::warning("Webhook received for non-existent order: {$orderId}");
+                $event->delete(); // Don't store invalid webhooks
+                return response()->json(['message' => 'Order not found after retries'], 404);
+            }
+
+            DB::transaction(function () use ($order, $paymentStatus) {
+                // Re-fetch with lock inside transaction
+                $order = Order::lockForUpdate()->find($order->id);
 
                 if (!$order) {
-                    throw new \Exception('Order not found');
+                    return; // Order was deleted between polling and transaction
                 }
 
                 if ($order->status === 'paid' || $order->status === 'cancelled') {
-                    return;
+                    return; // Already processed, skip
                 }
 
                 if ($paymentStatus === 'success') {
@@ -90,5 +102,39 @@ class PaymentWebhookController extends Controller
             \Illuminate\Support\Facades\Log::error("Webhook failed: " . $e->getMessage());
             return response()->json(['message' => $e->getMessage()], 500);
         }
+    }
+
+    /**
+     * Wait for order to exist with exponential backoff polling
+     * Handles race condition where webhook arrives before order creation completes
+     * 
+     * @param int $orderId
+     * @param int $maxAttempts Maximum number of retry attempts
+     * @return Order|null
+     */
+    private function waitForOrder(int $orderId, int $maxAttempts = 5): ?Order
+    {
+        $attempt = 0;
+        $delays = [50, 100, 200, 400, 800]; // milliseconds - total max wait = 1.55 seconds
+
+        while ($attempt < $maxAttempts) {
+            $order = Order::find($orderId);
+            
+            if ($order) {
+                if ($attempt > 0) {
+                    \Illuminate\Support\Facades\Log::info("Order {$orderId} found after {$attempt} retries (race condition handled)");
+                }
+                return $order;
+            }
+
+            if ($attempt < $maxAttempts - 1) {
+                // Sleep for increasing amounts of time
+                usleep($delays[$attempt] * 1000); // usleep takes microseconds
+            }
+
+            $attempt++;
+        }
+
+        return null; // Order not found after all retries
     }
 }
